@@ -4,7 +4,7 @@
 `ageval` runs a tool-calling agent over 12 tasks with known answers and scores the whole trajectory: success, tool-call F1, step efficiency and cost. Package: `src/ageval/`. Tasks: `tasks/tasks.yaml`. Tests: `tests/test_harness.py`. Viewer: `app/viewer.py` (Streamlit). Phase-by-phase run guide: `RUNBOOK.md`. Change history: `log.md`.
 
 ## Decision on record
-The `claude` agent (hosted Anthropic API) is being replaced by a **local Ollama model, `qwen3:8b`**. All live evals use it. No `ANTHROPIC_API_KEY` is needed. The swap happens in its own phase, after the unmodified baseline is verified, so we can tell a harness bug from a swap bug.
+The hosted `claude` agent was replaced by a **local Ollama model, `qwen3:8b`**, in Phase 5 (branch `feat/ollama-agent`, not merged yet). The CLI agent is now `ollama`. All live evals use it. No API key is needed and cost is always $0. The swap was done after the unmodified baseline was verified, so a harness bug can be told apart from a swap bug.
 
 ## Environment (this machine)
 - Python 3.12 via `uv venv --python 3.12 .venv`. The default `python3` (3.15) and the Makefile's conda path are unusable.
@@ -15,9 +15,10 @@ The `claude` agent (hosted Anthropic API) is being replaced by a **local Ollama 
 
 ## Commands
 ```bash
-.venv/bin/python -m pytest -q                 # unit tests (6 before the swap)
+.venv/bin/python -m pytest -q                 # unit tests (6 on the baseline, 14 after the swap)
 .venv/bin/ageval --agent heuristic            # offline reference, expect 1.000 on all metrics
 .venv/bin/ageval --agent naive                # offline flawed baseline, expect about 0.58 success
+.venv/bin/ageval --agent ollama --limit 2     # live local model (needs `ollama serve` and `ollama pull qwen3:8b`), on the feat/ollama-agent branch
 .venv/bin/python -m streamlit run app/viewer.py
 ```
 
@@ -59,7 +60,6 @@ Return: <command output / paths / pass-fail table>. No prose beyond that.
 - An empty task list crashes `_print` (`harness.py:45`).
 - Live-agent errors are swallowed into `traj.error` and not printed, so a dead server shows as a table of failures. Always check the `error` fields in the report.
 - Tests write into the real `reports/` directory.
-- `config.py` prices are hardcoded for the old hosted model. A local model should cost $0, and the code must say so.
 Fixing any of these is a separate, logged, user-approved change.
 
 ## Pause and resume
