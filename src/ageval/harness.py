@@ -1,7 +1,7 @@
 """Run an agent over the benchmark, score every task, aggregate, and write a report.
 
     python -m ageval.harness --agent heuristic            # offline, no key
-    python -m ageval.harness --agent claude               # real eval (needs ANTHROPIC_API_KEY)
+    python -m ageval.harness --agent ollama               # live eval on a local Ollama model (no key)
 """
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from dataclasses import asdict
 
 import yaml
 
-from .agent import ClaudeAgent, HeuristicAgent, NaiveAgent
+from .agent import HeuristicAgent, NaiveAgent, OllamaAgent
 from .config import REPORTS, TASKS_PATH
 from .scorer import aggregate, score
 
-AGENTS = {"heuristic": HeuristicAgent, "naive": NaiveAgent, "claude": ClaudeAgent}
+AGENTS = {"heuristic": HeuristicAgent, "naive": NaiveAgent, "ollama": OllamaAgent}
 
 
 def run(agent_name: str, tasks_path=TASKS_PATH, limit: int = 0) -> dict:

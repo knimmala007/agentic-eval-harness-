@@ -1,17 +1,20 @@
-"""Agents under test. Both produce a `Trajectory` the scorer grades identically.
+"""Agents under test. All produce a `Trajectory` the scorer grades identically.
 
-- ClaudeAgent  : a real tool-calling agent (Anthropic manual loop). Needs ANTHROPIC_API_KEY.
+- OllamaAgent  : a real tool-calling agent (manual loop) on a local Ollama server
+                 (default qwen3:8b). No API key, no cost.
 - HeuristicAgent: a key-free reference agent that routes the benchmark task families to
                   the same tools — so the harness, tests, and demo run offline.
+- NaiveAgent   : a deliberately weak baseline.
 """
 from __future__ import annotations
 
-import os
+import json
 import re
+import urllib.request
 from dataclasses import dataclass, field
 
-from .config import MAX_STEPS, MODEL
-from .tools import CATALOG, anthropic_tools, run_tool
+from .config import MAX_STEPS, MODEL, OLLAMA_URL
+from .tools import CATALOG, ollama_tools, run_tool
 
 SYSTEM = (
     "You are a precise assistant with access to tools. Use the tools to look up facts and "
@@ -47,45 +50,79 @@ class Trajectory:
 
 
 # -----------------------------------------------------------------------------
-# Claude agent — manual tool-use loop
+# Ollama agent — manual tool-calling loop against a local server
 # -----------------------------------------------------------------------------
-class ClaudeAgent:
-    name = "claude"
+_THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+REQUEST_TIMEOUT_S = 300
 
-    def __init__(self, model: str = MODEL, max_steps: int = MAX_STEPS):
-        import anthropic
 
-        self.client = anthropic.Anthropic()
+def _http_json(url: str, payload: dict | None = None, timeout: float = REQUEST_TIMEOUT_S) -> dict:
+    """GET (payload None) or POST JSON to `url` and return the decoded JSON body."""
+    data = None if payload is None else json.dumps(payload).encode()
+    req = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json"} if data else {})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
+class OllamaAgent:
+    """Tool-calling agent backed by a local Ollama server (no API key, no cost)."""
+
+    name = "ollama"
+
+    def __init__(self, model: str = MODEL, max_steps: int = MAX_STEPS, base_url: str = OLLAMA_URL):
         self.model = model
         self.max_steps = max_steps
-        self.tools = anthropic_tools()
+        self.base_url = base_url.rstrip("/")
+        self.tools = ollama_tools()
+        self._check_server()
+
+    def _check_server(self) -> None:
+        try:
+            tags = _http_json(f"{self.base_url}/api/tags", timeout=10)
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(
+                f"cannot reach Ollama at {self.base_url} ({type(e).__name__}: {e}); "
+                "start it with `ollama serve`") from e
+        names = {m.get("name") or m.get("model") for m in tags.get("models", [])}
+        wanted = {self.model, self.model if ":" in self.model else f"{self.model}:latest"}
+        if not names & wanted:
+            raise RuntimeError(
+                f"model {self.model} not found at {self.base_url}; "
+                f"run `ollama pull {self.model}`")
+
+    def _chat(self, messages: list[dict]) -> dict:
+        return _http_json(f"{self.base_url}/api/chat", {
+            "model": self.model, "messages": messages, "tools": self.tools,
+            "stream": False, "think": False,
+            "options": {"temperature": 0, "seed": 0, "num_predict": 1024},
+        })
 
     def run(self, task_id: str, prompt: str) -> Trajectory:
         traj = Trajectory(task_id=task_id)
-        messages = [{"role": "user", "content": prompt}]
+        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]
         try:
             for _ in range(self.max_steps):
-                resp = self.client.messages.create(
-                    model=self.model, max_tokens=1024, system=SYSTEM,
-                    tools=self.tools, messages=messages,
-                )
-                traj.input_tokens += resp.usage.input_tokens
-                traj.output_tokens += resp.usage.output_tokens
+                resp = self._chat(messages)
+                traj.input_tokens += int(resp.get("prompt_eval_count") or 0)
+                traj.output_tokens += int(resp.get("eval_count") or 0)
 
-                if resp.stop_reason != "tool_use":
-                    traj.final_answer = next(
-                        (b.text for b in resp.content if b.type == "text"), "").strip()
+                msg = resp["message"]
+                calls = msg.get("tool_calls") or []
+                if not calls:
+                    traj.final_answer = _THINK_RE.sub("", msg.get("content") or "").strip()
                     return traj
 
-                messages.append({"role": "assistant", "content": resp.content})
-                results = []
-                for b in resp.content:
-                    if b.type == "tool_use":
-                        out = run_tool(b.name, b.input)
-                        traj.steps.append(Step(b.name, dict(b.input), out))
-                        results.append({"type": "tool_result", "tool_use_id": b.id,
-                                        "content": str(out)})
-                messages.append({"role": "user", "content": results})
+                messages.append(msg)
+                for call in calls:
+                    fn = call["function"]
+                    args = fn.get("arguments") or {}
+                    if isinstance(args, str):
+                        args = json.loads(args) if args.strip() else {}
+                    out = run_tool(fn["name"], args)
+                    traj.steps.append(Step(fn["name"], dict(args), out))
+                    messages.append({"role": "tool", "tool_name": fn["name"],
+                                     "content": str(out)})
             traj.hit_step_limit = True
         except Exception as e:  # noqa: BLE001
             traj.error = f"{type(e).__name__}: {e}"

@@ -1,7 +1,7 @@
 PY  ?= ~/miniconda3/envs/personal/bin/python
 PIP ?= ~/miniconda3/envs/personal/bin/pip
 
-.PHONY: install eval naive claude compare viewer test
+.PHONY: install eval naive ollama compare viewer test
 
 install:
 	$(PIP) install -e ".[all]"
@@ -12,8 +12,8 @@ eval:        # offline reference agent
 naive:       # deliberately-flawed baseline (shows the harness discriminates)
 	$(PY) -m ageval.harness --agent naive
 
-claude:      # real eval — needs ANTHROPIC_API_KEY
-	$(PY) -m ageval.harness --agent claude
+ollama:      # live eval on a local Ollama model (ollama pull qwen3:8b)
+	$(PY) -m ageval.harness --agent ollama
 
 compare: eval naive
 
