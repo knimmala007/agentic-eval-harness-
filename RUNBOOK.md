@@ -39,7 +39,7 @@ Repo root: `/Users/karthiknimmala007/Documents/Codes1/agent-eval-harness`
 | 3 | Offline evals: heuristic and naive | no | no | 10 min | done |
 | 4 | Report-file verification | no | no | 5 min | done |
 | 5 | Provider swap: `claude` agent to Ollama `qwen3:8b` | no | no | 30 min | done (branch `feat/ollama-agent`) |
-| 6 | Streamlit viewer | no | no | 10 min | pending |
+| 6 | Streamlit viewer | no | no | 10 min | done |
 | 7 | Docker (optional) | yes | no | 15 min | pending |
 | 8 | Known-risk probes | no | no | 15 min | pending |
 | 9 | Live local eval with `qwen3:8b` | no | no | 20 min | pending |
@@ -353,8 +353,9 @@ Findings to record, with evidence from the phases above:
 | 8 | Live-agent errors during a run are stored in `traj.error` and not printed in the table | `agent.py` (`OllamaAgent.run`) | 9 |
 | 9 | Hosted-model ID and pricing were unverified and hardcoded (resolved by the Phase 5 swap: local model, cost always 0) | `config.py:11,15` (old) | Phase 5 |
 | 10 | Tests write into the real `reports/` and are not hermetic | `tests/test_harness.py:31-` | Phase 2 |
-| 11 | `use_container_width` may be deprecated in newer Streamlit | `app/viewer.py:40` | Phase 6 |
+| 11 | `use_container_width` is deprecated in Streamlit (still worked in 1.69.0 but printed a warning on every run). **Fixed** with `width="stretch"` in `aad5b0d` | `app/viewer.py:40` | Phase 6 |
 | 12 | Reports are overwritten per agent name, with no run history | `harness.py:38-39` | read |
+| 13 | The viewer's "No reports" hint mentioned the removed `claude` agent. **Fixed** in `aad5b0d` | `app/viewer.py:21` | Phase 6 |
 
 Cleanup, to remove only what these phases created:
 
