@@ -27,7 +27,7 @@ Each phase ends with a **GATE**. Do not start the next phase until the gate pass
 Phase numbering was updated when the provider swap was added as Phase 5. Old Phases 5 to 9 are now 6 to 10.
 "Expected" values for the naive agent were hand-traced from the code, not executed. Phase 3 is where they get confirmed.
 
-Repo root: the directory that contains `pyproject.toml`.
+Repo root: `/Users/karthiknimmala007/Documents/Codes1/agent-eval-harness`
 
 ## Phase map
 
@@ -52,7 +52,7 @@ Phases 6, 7 and 8 are independent of each other. They can run in parallel once P
 ## Phase 0: Pre-flight
 
 ```bash
-cd <repo-root>
+cd /Users/karthiknimmala007/Documents/Codes1/agent-eval-harness
 git status --short                         # expect: empty (RUNBOOK.md may show as untracked)
 python3 --version                          # known: 3.15.0, too new, do not use for the install
 /opt/homebrew/bin/python3.12 --version     # expect: Python 3.12.x
