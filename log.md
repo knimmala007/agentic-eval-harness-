@@ -16,7 +16,7 @@ Nothing in this log has been committed to git unless a row says so.
 | 3 | Offline evals: heuristic and naive | complete |
 | 4 | Report-file verification | complete |
 | 5 | Provider swap: `claude` agent to Ollama `qwen3:8b` | complete (branch feat/ollama-agent, pushed) |
-| 6 | Viewer | pending |
+| 6 | Viewer | complete |
 | 7 | Docker (optional) | pending |
 | 8 | Known-risk probes | pending |
 | 9 | Live local eval with `qwen3:8b` | pending |
@@ -130,6 +130,8 @@ Authorship check on the pushed history: 12 commits by `knimmala007`, 6 by Taimou
 | V.11 | PUSHED | `origin/feat/ollama-agent` at `58d3d98` | New branch with the four Phase 5 code commits (`83fdec3`, `f1c3a7b`, `f453eec`, `58d3d98`), on top of the ten docs commits. No force-push. |
 | V.12 | COMMITTED and PUSHED | `CLAUDE.md`, `RUNBOOK.md`, `log.md` on `feat/ollama-agent` | The Phase 3 to 5 documentation updates, one commit per file, pushed to the same branch. |
 
+| V.13 | COMMITTED and PUSHED | `feat/ollama-agent` | The viewer fix (`aad5b0d`) and the Phase 6 documentation updates to `RUNBOOK.md` and `log.md`, one commit per file. No force-push. |
+
 No pull request is open. `main` still holds only the original history plus the bootstrap merge.
 
 ## Phase 3: Offline evals (heuristic and naive, unmodified code)
@@ -221,3 +223,37 @@ Deviations and notes:
 Gate 5: PASS.
 
 **Phase 5 status: COMPLETE on branch `feat/ollama-agent` (pushed, not merged, no PR open). Waiting for the user's go-ahead for Phase 6.**
+
+## Phase 6: Streamlit viewer
+
+Checked on branch `feat/ollama-agent` against the existing `report_heuristic.json` and `report_naive.json` (12 rows each). Streamlit 1.69.0, pandas 3.1.2. The check itself did not modify `app/viewer.py`; the two findings were fixed afterwards (6.3).
+
+| ID | Action | Target | What and why |
+|---|---|---|---|
+| 6.1 | RAN | `streamlit run app/viewer.py` on port 8501 (headless, usage stats off) | Started by the worker, health-checked, then stopped by its process id. Port 8501 is free again and no streamlit process is running. |
+| 6.2 | CREATED | scratch files outside the repo | Test scripts and logs in the session scratchpad (`apptest.py`, `neg.py`, `apptest.err`, `viewer.log`). A throwaway temp directory for the no-reports test was created and removed. |
+| 6.3 | MODIFIED and COMMITTED `aad5b0d` | `app/viewer.py` (2 lines) | Fixed F-B and F-C at the owner's request: `use_container_width=True` became `width="stretch"` on the results table, and the empty-state hint now says `naive`/`ollama` instead of `naive`/`claude`. Commit is on `feat/ollama-agent` and was pushed with V.13. |
+
+No tracked or repo file changed during the check itself (`git status` empty). Entry 6.3 below is the follow-up fix.
+
+Results:
+
+| Check | Result |
+|---|---|
+| Headless render with Streamlit's `AppTest`, default report (heuristic) | PASS: no exceptions, 4 metrics (100% / 1.00 / 1.00 / $0.00000), table with 12 rows, 12 tasks in the picker |
+| Switch to the naive report | PASS: metrics change to 58% / 0.59 / 0.75 / $0.00000 |
+| Trajectory inspector, all 12 tasks in both reports | PASS: no exception on any combination. `cost_01` shows catalog_lookup, catalog_lookup, calculator for heuristic. For naive it shows 1 step and the wrong answer `37.5`, and `fact_01` / `fact_02` show "No tool calls" |
+| Live server | PASS: `/_stcore/health` returns `ok` after 2 s, `/` returns 200 |
+| Launched with no reports present | PASS: shows the "No reports" warning and stops cleanly, no exception |
+
+Findings (not fixed; each is a separate approved change):
+- **F-B (FIXED in `aad5b0d`)** `app/viewer.py:40`: `st.dataframe(..., use_container_width=True)` is deprecated. Streamlit 1.69.0 still accepts it and prints "Please replace `use_container_width` with `width`" on every run. The announced removal date (2025-12-31) has passed, so it may stop working in a later release. Fix: `width="stretch"`.
+- **F-C (FIXED in `aad5b0d`)** `app/viewer.py:21`: the "No reports" message still says "(or `naive`/`claude`)". After Phase 5 the live agent is `ollama`, so the hint is wrong.
+- The viewer reads the relative path `reports/`, so it must be started from the repo root.
+- The live-server check did not open a browser session, so the deprecation warning appears only in the headless render output, not in the server log.
+
+Fix verification (worker, then re-checked by the orchestrator): the diff is exactly the two one-line changes. A headless render before the fix printed the `use_container_width` deprecation warning 6 times; after it, 0 times. 0 exceptions, 4 metrics, table (12, 8), the naive report still shows 58% / 0.59 / 0.75, and the no-reports warning now reads `naive`/`ollama`. `pytest` 14 passed. The commit message has no trailers.
+
+Gate 6: PASS.
+
+**Phase 6 status: COMPLETE. Waiting for the user's go-ahead for Phase 7 (Docker, optional).**

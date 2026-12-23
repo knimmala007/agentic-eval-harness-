@@ -18,7 +18,7 @@ st.caption("Did the agent actually complete the task? Success · tool-call accur
 
 reports = sorted(REPORTS.glob("report_*.json"))
 if not reports:
-    st.warning("No reports. Run `ageval --agent heuristic` (or `naive`/`claude`) first.")
+    st.warning("No reports. Run `ageval --agent heuristic` (or `naive`/`ollama`) first.")
     st.stop()
 
 choice = st.selectbox("agent report", [p.name for p in reports])
@@ -37,7 +37,7 @@ st.dataframe([{
     "tool_f1": r["tool_f1"], "step_eff": r["step_efficiency"],
     "steps": f"{r['n_steps']}/{r['optimal_steps']}",
     "predicted": r["predicted"], "gold": r["gold"], "cost$": r["cost_usd"],
-} for r in report["rows"]], use_container_width=True, hide_index=True)
+} for r in report["rows"]], width="stretch", hide_index=True)
 
 st.subheader("Trajectory inspector")
 traj_by_id = {t["task_id"]: t for t in report["trajectories"]}
