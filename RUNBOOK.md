@@ -11,7 +11,7 @@
 **Three agents** (`src/ageval/agent.py`):
 - `heuristic`: offline regex-routed reference agent. Expected 12/12 and 1.00 on every metric.
 - `naive`: offline, deliberately flawed baseline. Expected about 0.58 success, to show the harness can tell good from bad.
-- `claude`: the live LLM agent. **Being replaced by local Ollama `qwen3:8b` in Phase 5** (decision D1 in `log.md`).
+- `ollama`: the live LLM agent, a tool-calling loop on a local Ollama server (`qwen3:8b`). It replaced the hosted `claude` agent in Phase 5 (decision D1 in `log.md`). No API key, no cost.
 
 **Flow:** `tasks.yaml` feeds an agent. The agent calls the tools in `tools.py` (calculator, catalog_lookup, employee_lookup, search) and records a trajectory. `scorer.py` grades it, `harness.py` prints the table and writes `reports/report_<agent>.json`, and `app/viewer.py` (Streamlit) shows the reports.
 
@@ -36,9 +36,9 @@ Repo root: `/Users/karthiknimmala007/Documents/Codes1/agent-eval-harness`
 | 0 | Pre-flight: requirements and blockers | no | no | 5 min | done |
 | 1 | Setup: venv and install | pip only | no | 10 min | done |
 | 2 | Baseline unit tests (6) | no | no | 5 min | done (needs `PYTHONPATH=src`) |
-| 3 | Offline evals: heuristic and naive | no | no | 10 min | pending |
-| 4 | Report-file verification | no | no | 5 min | pending |
-| 5 | Provider swap: `claude` agent to Ollama `qwen3:8b` | no | no | 30 min | pending |
+| 3 | Offline evals: heuristic and naive | no | no | 10 min | done |
+| 4 | Report-file verification | no | no | 5 min | done |
+| 5 | Provider swap: `claude` agent to Ollama `qwen3:8b` | no | no | 30 min | done (branch `feat/ollama-agent`) |
 | 6 | Streamlit viewer | no | no | 10 min | pending |
 | 7 | Docker (optional) | yes | no | 15 min | pending |
 | 8 | Known-risk probes | no | no | 15 min | pending |
@@ -58,7 +58,7 @@ python3 --version                          # known: 3.15.0, too new, do not use 
 /opt/homebrew/bin/python3.12 --version     # expect: Python 3.12.x
 uv --version                               # expect: a version number (uv is at ~/.local/bin/uv)
 ls ~/miniconda3/envs/personal/bin/python   # known: No such file. The Makefile default is dead.
-echo "key set: ${ANTHROPIC_API_KEY:+yes}"  # known: blank. Only Phase 9 needs it.
+curl -s -m 3 http://localhost:11434/api/version ; echo   # Ollama server, needed from Phase 5 on
 docker --version                           # optional, only for Phase 7
 ```
 
@@ -66,7 +66,7 @@ Requirements, from the code:
 - Python **>=3.11**. 3.12 is recommended and matches the Dockerfile.
 - Runtime dependency: `pyyaml>=6.0`.
 - Extras: `anthropic>=0.40` (live agent), `streamlit>=1.33` (viewer), `pytest>=8.0` (tests).
-- Env vars: `ANTHROPIC_API_KEY` (live agent only). Optional: `AGEVAL_MODEL`, `AGEVAL_MAX_STEPS` (default 8), `AGEVAL_ROOT`.
+- Env vars (all optional): `AGEVAL_MODEL` (default `qwen3:8b` after Phase 5), `AGEVAL_OLLAMA_URL` (or `OLLAMA_HOST`, default `http://localhost:11434`), `AGEVAL_MAX_STEPS` (default 8), `AGEVAL_ROOT`. No API key is needed after Phase 5.
 
 **GATE 0:** Python 3.12 and `uv` both resolve. Otherwise install them before continuing.
 
@@ -78,7 +78,7 @@ Requirements, from the code:
 uv venv --python 3.12 .venv                                   # creates .venv (it is gitignored)
 uv pip install --python .venv/bin/python -e ".[all]"          # installs ageval + anthropic + streamlit + pytest
 .venv/bin/python -c "import ageval, yaml, anthropic, streamlit, pytest; print('imports ok', ageval.__version__)"
-.venv/bin/ageval --help                                       # expect: usage with --agent {heuristic,naive,claude} and --limit
+.venv/bin/ageval --help                                       # expect: usage with --agent {heuristic,naive,claude} and --limit (becomes {heuristic,naive,ollama} after Phase 5)
 ```
 
 Use the venv for everything below. Either activate it with `source .venv/bin/activate`, or keep the explicit `.venv/bin/` prefixes. The Makefile needs the override:
@@ -175,12 +175,26 @@ git status --short                                        # expect: only RUNBOOK
 
 ## Phase 5: Provider swap, `claude` agent to Ollama `qwen3:8b`
 
-**Status: detail to be written at the start of Phase 5.** Outline only:
-1. Replace the Anthropic client in `ClaudeAgent` (`src/ageval/agent.py`) with a call to the local Ollama server (`http://localhost:11434`, model `qwen3:8b`, native tool calling).
-2. Decide how to handle qwen3 "thinking" output, so answers like "75.5" still score correctly.
-3. Update `config.py`: model default, a base-URL env var, and cost of $0 for a local model. Decide what happens to the `anthropic` dependency.
-4. Update the CLI choice, README and this runbook. Add key-free tests with the Ollama call mocked.
-5. Gate: the baseline from Phases 2 to 4 still passes unchanged, and `--limit 2` against the real local model runs with no per-task errors.
+**Where:** branch `feat/ollama-agent`, cut from `docs/baseline-validation`. Four commits, pushed to `origin/feat/ollama-agent`. Nothing in `scorer.py`, `tasks.yaml`, the heuristic or naive agents, or the viewer was changed.
+
+**What changed** (details and commit ids in `log.md`):
+- `OllamaAgent` replaces `ClaudeAgent` in `src/ageval/agent.py`. It calls Ollama's native `/api/chat` with the standard library only (`stream: false`, `think: false`, `temperature: 0`, `seed: 0`) and runs the same tool loop, step limit and error handling as before.
+- At start-up it checks `/api/tags` and fails with a clear message if the server is unreachable or the model is not pulled.
+- `config.py`: model default `qwen3:8b`, server URL from `AGEVAL_OLLAMA_URL` or `OLLAMA_HOST`, and `cost_usd()` always returns 0.0.
+- CLI choices are now `heuristic`, `naive`, `ollama`. The `anthropic` dependency and extra are gone. The Makefile target `claude` is now `ollama`.
+- 8 new tests with a fake local server (loop, string arguments, `<think>` stripping, step limit, HTTP error, mid-run disconnect, server down, model missing).
+
+**Verify** (from a checkout of that branch, with `PYTHONPATH=src`):
+```bash
+git switch feat/ollama-agent
+.venv/bin/python -m pytest -q                        # expect: 14 passed (6 old + 8 new)
+.venv/bin/ageval --agent heuristic                   # expect: 1.000 / 1.000 / 1.000, unchanged
+.venv/bin/ageval --agent naive                       # expect: 0.583 / 0.589 / 0.750, unchanged
+.venv/bin/ageval --agent ollama --limit 2            # expect: 2/2, about 10 s per task, no errors
+grep -rniE "anthropic|claude" src tests pyproject.toml Dockerfile Makefile README.md   # expect: no output
+```
+
+**GATE 5:** old tests and the offline scores are unchanged, the 8 new tests pass, and the live `--limit 2` run has no per-task errors. The full 12-task live run is Phase 9.
 
 ---
 
@@ -259,11 +273,13 @@ AGEVAL_ROOT="$TMP" .venv/bin/ageval --agent heuristic; echo "exit=$?"    # expec
 rm -rf "$TMP"
 ```
 
-**8.3 Live agent with no key.** Run it with the variable explicitly unset:
+**8.3 Local server down (live agent).** Point the agent at a port where nothing listens:
 ```bash
-env -u ANTHROPIC_API_KEY .venv/bin/ageval --agent claude --limit 1; echo "exit=$?"
+AGEVAL_OLLAMA_URL=http://localhost:9 .venv/bin/ageval --agent ollama --limit 1; echo "exit=$?"
 ```
-Expected: either a traceback at construction, or a table with a failed row. In the second case, check the `error` field in `reports/report_claude.json`. This probe may create that file. Delete it afterwards if you want a clean Phase 9: `rm -f reports/report_claude.json`.
+Expected: a `RuntimeError` traceback ending in `cannot reach Ollama at http://localhost:9 ... start it with 'ollama serve'`, exit 1, and no report file written. This is the intended fail-loud behavior.
+
+Second case, a model that is not pulled: `AGEVAL_MODEL=no-such-model .venv/bin/ageval --agent ollama --limit 1` should raise `model no-such-model not found ... run 'ollama pull no-such-model'`.
 
 **8.4 Search tool fragility:**
 ```bash
@@ -281,49 +297,43 @@ print(run_tool('nope', {}))                          # expect: unknown tool stri
 
 ## Phase 9: Live local eval (qwen3:8b via Ollama)
 
-> **Stale until Phase 5 rewrites it:** the steps below were written for the hosted Claude API (API key, model ID, pricing). For the local model there is no key and no cost; the checks that matter are that the Ollama server is up, `qwen3:8b` is loaded, and no row has an `error`.
-
-Do not run this phase without confirming the three pre-checks.
+Runs the real model on this machine. No key, no cost, no network. Expect roughly 10 seconds per task, so about 2 minutes for all 12.
 
 **Pre-checks:**
-1. **Model ID.** `src/ageval/config.py:11` defaults to `claude-opus-4-8`. We have not verified that ID is valid. Check the current model list in the Anthropic docs, then set it explicitly:
-   ```bash
-   export AGEVAL_MODEL=<verified-model-id>
-   ```
-2. **Pricing.** `config.py:15` hardcodes $5 and $25 per million tokens. The reported cost is only correct if the chosen model has those prices. Treat the cost column as an estimate otherwise.
-3. **Key.** Export it in the shell. There is no `.env` loader:
-   ```bash
-   export ANTHROPIC_API_KEY=...        # never paste it into a file or commit it
-   ```
+```bash
+curl -s -m 3 http://localhost:11434/api/version ; echo                      # server up
+curl -s -m 3 http://localhost:11434/api/tags | grep -o '"name":"qwen3:8b"'   # model present
+git branch --show-current                                                    # expect: feat/ollama-agent (or main after the merge)
+```
 
 **Run, smallest first:**
 ```bash
-rm -f reports/report_claude.json
-.venv/bin/ageval --agent claude --limit 2        # 2 tasks only; costs a few cents at most
-python3 - <<'EOF'
+export PYTHONPATH=src
+rm -f reports/report_ollama.json
+.venv/bin/ageval --agent ollama --limit 2
+.venv/bin/python - <<'EOF'
 import json
-r = json.load(open("reports/report_claude.json"))
+r = json.load(open("reports/report_ollama.json"))
 print(r["summary"])
 for row in r["rows"]:
-    print(row["task_id"], row["success"], row["predicted"][:60])
-for t in r["trajectories"]:
-    print(t if isinstance(t, str) else {k: t[k] for k in t if k in ("task_id", "error", "hit_step_limit")})
+    print(row["task_id"], row["success"], repr(row["predicted"][:40]), "error:", row["error"], "step_limit:", row["hit_step_limit"])
 EOF
 ```
-- If any task shows an `error`, such as an authentication or model-not-found error, stop and fix that before the full run. Errors are swallowed per task, so a bad key still prints a normal-looking table with every row ❌ and $0.
+- If any row has an `error`, stop and fix that first. Per-task errors are stored in the report and not printed in the table, so a failing model can still look like a normal table of failures.
 
-**Full run, only after the 2-task run is clean:**
+**Full run, after the 2-task run is clean:**
 ```bash
-.venv/bin/ageval --agent claude
+( time .venv/bin/ageval --agent ollama ) 2>&1 | tail -25
 ```
 Check:
-- No row has a non-null `error`. No row has `hit_step_limit` set.
-- `total_cost_usd` is above 0. A cost of exactly 0 means the API was never reached.
-- Scores will vary run to run, because no temperature or seed is set. Run it twice if you want a variance read.
-- Compare against the heuristic (1.00) and the naive baseline (0.58). Look in the viewer: `.venv/bin/python -m streamlit run app/viewer.py`.
-- Watch for a numeric false negative. A verbose answer like "3 widgets cost 75.5" is scored as 3 (probe 8.1).
+- No row has a non-null `error` and none has `hit_step_limit` set.
+- `total_tokens` in the summary is above 0. Cost is always $0 for a local model, so tokens are the sign that the model was actually called.
+- Per-task failure causes, from the `predicted`, tool F1 and steps columns: wrong answer, wrong or extra tool calls, or too many steps.
+- Variance: the agent uses temperature 0 and a fixed seed, so repeat runs should be close to identical but are not guaranteed to be. Run it twice and diff the tables.
+- Compare with the heuristic (1.00 on every metric) and the naive baseline (0.58 success). Open the viewer to read the trajectories: `.venv/bin/python -m streamlit run app/viewer.py`.
+- Watch for scoring artifacts, not just model mistakes. A verbose answer such as "3 widgets cost 75.5" is read as 3 (probe 8.1), and a text answer containing the gold string anywhere counts as correct.
 
-**GATE 9:** the full run completes with zero per-task errors, and the results are noted with the model ID used.
+**GATE 9:** the full run completes with zero per-task errors, and the score, run time and model name (`qwen3:8b`) are recorded in `log.md`.
 
 ---
 
@@ -340,8 +350,8 @@ Findings to record, with evidence from the phases above:
 | 5 | Text scoring is a substring match, which gives false positives | `scorer.py:32` | 8.1 |
 | 6 | Numeric scoring reads only the first number in the answer | `scorer.py:25-30` | 8.1 |
 | 7 | An empty task list crashes `_print` | `harness.py:45` | 8.2 |
-| 8 | Live-agent API errors are hidden in `traj.error` and not printed | `agent.py:90-91` | 8.3, 9 |
-| 9 | Model ID and pricing are unverified and hardcoded | `config.py:11,15` | 8 |
+| 8 | Live-agent errors during a run are stored in `traj.error` and not printed in the table | `agent.py` (`OllamaAgent.run`) | 9 |
+| 9 | Hosted-model ID and pricing were unverified and hardcoded (resolved by the Phase 5 swap: local model, cost always 0) | `config.py:11,15` (old) | Phase 5 |
 | 10 | Tests write into the real `reports/` and are not hermetic | `tests/test_harness.py:31-` | Phase 2 |
 | 11 | `use_container_width` may be deprecated in newer Streamlit | `app/viewer.py:40` | Phase 6 |
 | 12 | Reports are overwritten per agent name, with no run history | `harness.py:38-39` | read |
