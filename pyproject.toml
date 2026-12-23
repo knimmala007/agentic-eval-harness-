@@ -3,14 +3,14 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ageval"
+name = "agent-eval"
 version = "0.1.0"
 description = "Agent eval harness — measure task success, tool-call accuracy, step efficiency, and cost for tool-using LLM agents."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 keywords = ["agent-evaluation", "llm-agents", "tool-use", "eval", "claude", "anthropic", "react-agent"]
-authors = [{ name = "Taimoor Karim" }]
+authors = [{ name = "Karthik Nimmala" }]
 
 dependencies = ["pyyaml>=6.0"]
 
