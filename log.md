@@ -13,9 +13,9 @@ Nothing in this log has been committed to git unless a row says so.
 | 0 | Pre-flight, `CLAUDE.md`, `log.md` | complete |
 | 1 | Setup: venv and install | complete |
 | 2 | Baseline unit tests (6) | complete (needs PYTHONPATH=src, see F-A) |
-| 3 | Offline evals: heuristic and naive | pending |
-| 4 | Report-file verification | pending |
-| 5 | Provider swap: `claude` agent to Ollama `qwen3:8b` | pending |
+| 3 | Offline evals: heuristic and naive | complete |
+| 4 | Report-file verification | complete |
+| 5 | Provider swap: `claude` agent to Ollama `qwen3:8b` | complete (branch feat/ollama-agent, pushed) |
 | 6 | Viewer | pending |
 | 7 | Docker (optional) | pending |
 | 8 | Known-risk probes | pending |
@@ -110,7 +110,7 @@ Other notes:
 
 ## Version control (phases 0-2)
 
-Branch `docs/baseline-validation`, cut from `main` at `93a5c0f`. Nothing has been pushed yet.
+Branch `docs/baseline-validation`, cut from `main` at `93a5c0f`. Pushed (see V.10).
 
 | ID | Action | Target | What and why |
 |---|---|---|---|
@@ -120,4 +120,104 @@ Branch `docs/baseline-validation`, cut from `main` at `93a5c0f`. Nothing has bee
 | V.4 | MODIFIED | `RUNBOOK.md`, `log.md` | Committed the working-tree versions as they were, at the owner's request. |
 | V.5 | MODIFIED | `README.md` | Rewrote in new wording. Fixed the duplicate Architecture heading, the missing salary task, the conda-only setup and the reference to CI workflows that no longer exist. Removed the personal framing section. Scores and sample output re-checked against the Phase 2 naive report. |
 | V.6 | CONFIG | `.claude/settings.local.json` (git-ignored) | Empty commit and PR attribution, and `git push` asks for approval every time. |
-| V.7 | PENDING | push | The `origin` remote is the original author's repository and is read-only for this account. The push waits for a repository the owner controls. |
+| V.7 | CONFIG | git remotes | Renamed `origin` (the original author's repo) to `upstream`. Added `origin` = `github.com/knimmala007/agentic-eval-harness-` (public, admin access, created by the owner with an auto-generated Initial commit holding a README, an Apache-2.0 LICENSE and a Python .gitignore). |
+| V.8 | MERGED | local `main` at `5fffd97` | Merged the remote Initial commit into `main` with `--allow-unrelated-histories -X ours`, done in a temporary worktree so the working files were untouched. The merge tree is identical to the previous `main`: our MIT `LICENSE`, `README.md` and `.gitignore` were kept, and the Apache-2.0 LICENSE and template .gitignore exist only in history. |
+| V.9 | PUSHED | `origin/main` | Fast-forward `16b4917..5fffd97`. No force-push, nothing overwritten. |
+| V.10 | PUSHED | `origin/docs/baseline-validation` | New branch at `45809ad`, the 10 phase 0-2 commits. A pull request into `main` is possible but not opened yet. |
+
+Authorship check on the pushed history: 12 commits by `knimmala007`, 6 by Taimour Abdul Karim. No commit by `knimmala007` has a `Co-Authored-By` or "Generated with" line. Three of the original author's commits (`3733b29`, `206cabe`, `93a5c0f`) contain such lines. They are published upstream history and were left unchanged.
+
+| V.11 | PUSHED | `origin/feat/ollama-agent` at `58d3d98` | New branch with the four Phase 5 code commits (`83fdec3`, `f1c3a7b`, `f453eec`, `58d3d98`), on top of the ten docs commits. No force-push. |
+| V.12 | COMMITTED and PUSHED | `CLAUDE.md`, `RUNBOOK.md`, `log.md` on `feat/ollama-agent` | The Phase 3 to 5 documentation updates, one commit per file, pushed to the same branch. |
+
+No pull request is open. `main` still holds only the original history plus the bootstrap merge.
+
+## Phase 3: Offline evals (heuristic and naive, unmodified code)
+
+| ID | Action | Path or target | What and why |
+|---|---|---|---|
+| 3.1 | MODIFIED | `reports/report_heuristic.json` (gitignored) | Overwritten by the full 12-task run. It went from the 2-row smoke-test report (2,501 bytes) to 11,537 bytes, 12 rows. |
+| 3.2 | MODIFIED | `reports/report_naive.json` (gitignored) | Rewritten by the full run and by `make compare`. Same size (9,602 bytes) as before. |
+| 3.3 | RAN | scratch captures outside the repo | Command output saved for comparison (`h.txt`, `n1.txt`, `n2.txt` in the session scratchpad). Nothing in the repo. |
+
+Commands run, all with `PYTHONPATH=src` (finding F-A), all exit 0:
+- `ageval --agent heuristic --limit 3`: 3 rows, all pass.
+- `python -m ageval.harness --agent heuristic --limit 1`: 1 row, passes (the `-m` entry point works).
+- `make PY=.venv/bin/python compare`: heuristic then naive on all 12 tasks.
+- Final full runs of `ageval --agent heuristic` and `ageval --agent naive`.
+- A second naive run, diffed against the first: byte-identical, so both offline agents are deterministic.
+
+Results (worker run, then checked by the orchestrator from the report files):
+
+| Agent | success | tool F1 | step eff | cost | failing tasks |
+|---|---|---|---|---|---|
+| heuristic | 1.000 (12/12) | 1.000 | 1.000 | $0 | none |
+| naive | 0.583 (7/12) | 0.589 | 0.750 | $0 | `cost_01`, `cost_02`, `cost_03`, `fact_01`, `fact_02` |
+
+Naive failure details: it guesses `37.5`, `29` and `44` on the three cost tasks (it ignores the other items), and answers `2000` on both fact tasks without calling `search`. It passes `mgr_01` and `mgr_02` but with a repeated lookup (efficiency 0.50), and passes `hop_01` and `hop_02` after one hop (tool F1 0.67).
+
+Both match the values hand-traced during code reading and the README. No deviations. No tracked file was changed by this phase.
+
+Gate 3: PASS. Heuristic is exactly 1.000 on all three metrics and naive is strictly lower on success and F1.
+
+**Phase 3 status: COMPLETE. Waiting for the user's go-ahead for Phase 4.**
+
+## Phase 4: Report-file verification
+
+No files were created, modified or deleted in this phase. The worker only read `reports/report_heuristic.json`, `reports/report_naive.json` and `tasks/tasks.yaml`.
+
+| Check | heuristic | naive |
+|---|---|---|
+| Top-level keys are exactly `agent`, `summary`, `rows`, `trajectories`, and `agent` matches the file name | PASS | PASS |
+| `summary` has all 7 keys; `n_tasks` = rows = trajectories = 12 | PASS | PASS |
+| Each row has the 9 required keys, `success` is a bool, `tool_f1` and `step_efficiency` are within [0, 1] | PASS | PASS |
+| Task ids, `gold` and `optimal_steps` match `tasks/tasks.yaml`, same order | PASS (12/12) | PASS (12/12) |
+| Summary equals the values recomputed from the rows | PASS (1.0 / 1.0 / 1.0 / $0) | PASS (0.5833 / 0.589 / 0.75 / $0) |
+| Steps per trajectory equal the row's `n_steps` | PASS (0 mismatches) | PASS (0 mismatches) |
+| Substring-scoring false positives or negatives on these runs | none | none |
+
+Observations:
+- Rows carry six extra keys beyond the required nine: `error`, `hit_step_limit`, `input_tokens`, `output_tokens`, `tool_precision`, `tool_recall`. No row has an `error` or `hit_step_limit` set.
+- Trajectory keys are `final_answer`, `prompt`, `steps`, `task_id`. Each step has `args`, `result`, `tool`. There is no per-trajectory token count (it is in the rows).
+- Cost and tokens are 0 in both reports, as expected for non-LLM agents.
+- The substring false-positive weakness is real in the code but did not trigger on these 12 tasks. Probe 8.1 in Phase 8 demonstrates it directly.
+
+Gate 4: PASS.
+
+**Phase 4 status: COMPLETE. Waiting for the user's go-ahead for Phase 5 (the first phase that changes code).**
+
+## Phase 5: Provider swap, `claude` agent to Ollama `qwen3:8b`
+
+Work was done on branch `feat/ollama-agent` (cut from `docs/baseline-validation` at `45809ad`) in a separate worktree. Four commits, pushed to `origin/feat/ollama-agent` (V.11). The orchestrator re-checked the diff, the commit messages, the test run and one live task itself.
+
+| ID | Action | Target | What and why |
+|---|---|---|---|
+| 5.1 | CREATED | branch `feat/ollama-agent` | Keeps the verified baseline untouched. |
+| 5.2 | CREATED, then REMOVED | git worktrees `wt-phase5` and `wt-main` in the session scratchpad | Isolated checkouts for the Phase 5 work and for the history merge. Removed at the end of the phase; the branches and commits remain. |
+| 5.3 | COMMITTED `83fdec3` | `src/ageval/agent.py`, `config.py`, `tools.py`, `harness.py` | `OllamaAgent` replaces `ClaudeAgent`. Standard library only (`urllib`). POST `/api/chat` with `stream: false`, `think: false`, `temperature: 0`, `seed: 0`, `num_predict: 1024`, request timeout 300 s. Same loop, step limit and error handling as before. `<think>` blocks stripped from answers. Start-up check of `/api/tags` that fails with a clear message if the server is down or the model is missing. `ollama_tools()` replaces `anthropic_tools()`. `config.py`: model default `qwen3:8b`, URL from `AGEVAL_OLLAMA_URL` or `OLLAMA_HOST`, Anthropic prices removed, `cost_usd()` always 0.0. CLI choices are now `heuristic`, `naive`, `ollama`. |
+| 5.4 | COMMITTED `f1c3a7b` | `tests/test_ollama_agent.py` (new, 145 lines) | 8 tests with a fake local server: two-turn tool loop, string arguments, `<think>` stripping, step limit, HTTP error, mid-run disconnect, server unreachable, model missing. |
+| 5.5 | COMMITTED `f453eec` | `pyproject.toml`, `Dockerfile`, `Makefile` | Removed the `claude` extra and the `anthropic` dependency (`all` is now app + dev) and the matching keywords. Dockerfile installs `.` with no extra and notes how to reach the host's Ollama. Make target `claude` renamed `ollama`. The distribution name is unchanged. |
+| 5.6 | COMMITTED `58d3d98` | `README.md` | Replaced the `claude` agent row, description and quickstart with the Ollama agent. Score marked "not recorded yet". |
+| 5.7 | MODIFIED (uncommitted) | `RUNBOOK.md`, `CLAUDE.md`, `log.md` | Phase 5 section rewritten as done, Phase 9 and probe 8.3 rewritten for the local model, API-key references removed, decision text updated. |
+| 5.8 | CREATED | `reports/report_ollama.json` (inside the removed worktree, gitignored) | Output of the live `--limit 2` check. Not kept. |
+
+Evidence:
+- Diff: 9 files, +267 / -67. `scorer.py`, `tasks.yaml`, the heuristic and naive agents and `app/viewer.py` are untouched.
+- `pytest`: **14 passed** (6 old, 8 new), run by the worker and again by the orchestrator.
+- Offline baselines unchanged: heuristic 1.000 / 1.000 / 1.000, naive 0.583 / 0.589 / 0.750.
+- Live `ageval --agent ollama --limit 2` against the real `qwen3:8b`: **2/2 correct**, tool F1 1.00, step efficiency 1.00, `error` None on both rows, no step limit hit. 21.3 s for two tasks (about 10 s each). Tool calls were `catalog_lookup` twice then `calculator`, with the right arguments. Tokens per task: about 1,240 in and 80 out. A single-task re-run by the orchestrator also passed (`cost_01`, 75.5).
+- `grep -rniE "anthropic|claude"` over `src`, `tests`, `pyproject.toml`, `Dockerfile`, `Makefile` and `README.md`: no matches.
+- Commit messages: 0 trailers. They mention "Anthropic client" and "claude agent" only to describe what was removed.
+
+Deviations and notes:
+- A system message is now the first item in the chat history, because Ollama has no separate system parameter. `SYSTEM` itself is unchanged.
+- The model check also accepts `<name>:latest` when the configured name has no tag.
+- `OLLAMA_URL` is read once at import time. `OllamaAgent` also accepts `base_url=` (used by the tests).
+- Per-row report fields contain only `total_tokens`. The input/output split was read from a separate live run, not from the report.
+- The string-arguments and `<think>`-stripping paths are exercised only by the fake-server tests; the live model never triggered them.
+- `test_harness.py` still writes into `reports/`, as before. The new tests do not.
+- The known scoring weaknesses were intentionally left alone.
+
+Gate 5: PASS.
+
+**Phase 5 status: COMPLETE on branch `feat/ollama-agent` (pushed, not merged, no PR open). Waiting for the user's go-ahead for Phase 6.**
