@@ -1,4 +1,4 @@
-"""Model + pricing + paths."""
+"""Model + paths."""
 from __future__ import annotations
 
 import os
@@ -8,12 +8,25 @@ ROOT = Path(os.getenv("AGEVAL_ROOT", Path(__file__).resolve().parents[2]))
 TASKS_PATH = ROOT / "tasks" / "tasks.yaml"
 REPORTS = ROOT / "reports"
 
-MODEL = os.getenv("AGEVAL_MODEL", "claude-opus-4-8")
+MODEL = os.getenv("AGEVAL_MODEL", "qwen3:8b")
 MAX_STEPS = int(os.getenv("AGEVAL_MAX_STEPS", "8"))
 
-# USD per 1M tokens (Claude Opus 4.8). Used for cost-per-task.
-PRICE_PER_MTOK = {"input": 5.0, "output": 25.0}
+
+def _ollama_url() -> str:
+    url = os.getenv("AGEVAL_OLLAMA_URL") or os.getenv("OLLAMA_HOST") or "http://localhost:11434"
+    if "://" not in url:
+        url = "http://" + url
+    return url.rstrip("/")
+
+
+OLLAMA_URL = _ollama_url()
 
 
 def cost_usd(input_tokens: int, output_tokens: int) -> float:
-    return (input_tokens / 1e6) * PRICE_PER_MTOK["input"] + (output_tokens / 1e6) * PRICE_PER_MTOK["output"]
+    """Cost of a run in USD.
+
+    Always 0.0: the agent runs on a local Ollama model, so there is no per-token price.
+    The function (and its signature) is kept so scorer.py and the report format stay
+    unchanged, and so a priced backend can be added later.
+    """
+    return 0.0

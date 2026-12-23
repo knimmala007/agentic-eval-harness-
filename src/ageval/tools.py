@@ -1,8 +1,8 @@
 """Deterministic tools + a tiny in-memory world the agent operates over.
 
 Tools are pure and reproducible so the benchmark has a single correct answer and a
-reference tool-trace per task. Each tool exposes an Anthropic-style JSON schema (for the
-Claude agent) and a plain Python `fn` (executed by both agents).
+reference tool-trace per task. Each tool exposes a JSON schema (for the
+Ollama agent) and a plain Python `fn` (executed by every agent).
 """
 from __future__ import annotations
 
@@ -100,9 +100,11 @@ REGISTRY: dict[str, Tool] = {
 }
 
 
-def anthropic_tools() -> list[dict]:
-    """Tool definitions in Anthropic Messages-API shape."""
-    return [{"name": t.name, "description": t.description, "input_schema": t.input_schema}
+def ollama_tools() -> list[dict]:
+    """Tool definitions in OpenAI function-calling shape, as Ollama's /api/chat expects."""
+    return [{"type": "function",
+             "function": {"name": t.name, "description": t.description,
+                          "parameters": t.input_schema}}
             for t in REGISTRY.values()]
 
 
