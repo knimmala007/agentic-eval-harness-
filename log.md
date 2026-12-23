@@ -84,6 +84,8 @@ Notes for later phases:
 | 2.7 | MODIFIED | `.venv/lib/python3.12/site-packages/_editable_impl_ageval.pth` (file flag) | `chflags nohidden` run once as a diagnostic (see F-A). The flag came back within 5 seconds, so this had no lasting effect. |
 | 2.8 | RAN | scratch files | Two throwaway tests: a temp `.flagtest.*` directory inside the repo (created and removed in the same command), and a temp dir outside the repo. No leftover files. |
 | 2.9 | MODIFIED | `RUNBOOK.md`, `log.md` | Prepared the docs for version control: removed absolute local paths and scratch-directory references, and neutralised session-specific wording. No technical content changed. |
+| 2.10 | CREATED | `.claude/settings.local.json` (git-ignored, local only) | Sets empty commit and PR attribution, and makes `git push` ask for approval every time. Not part of the repository history. |
+| 2.11 | MODIFIED | local commit history (before any push) | Rewrote the three unpushed docs commits to remove their message trailer, so each commit carries only the repository owner as author. File contents are unchanged. |
 
 Evidence:
 - With `PYTHONPATH=src`: `pytest -v` gives **6 passed** (run twice). Test names: `test_answer_correct_numeric_tolerant`, `test_answer_correct_text_substring`, `test_tool_prf_multiset`, `test_step_efficiency_caps_at_one`, `test_heuristic_solves_benchmark`, `test_harness_discriminates_naive_below_heuristic`. Each passes on its own in about 0.1 s.
