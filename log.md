@@ -107,3 +107,17 @@ Other notes:
 - `src/ageval/__pycache__/` already existed before Phase 2.
 
 **Phase 2 status: COMPLETE with workaround `PYTHONPATH=src`. The gate command as written (no workaround) FAILS, see F-A. Waiting for the user's go-ahead for Phase 3.**
+
+## Version control (phases 0-2)
+
+Branch `docs/baseline-validation`, cut from `main` at `93a5c0f`. Nothing has been pushed yet.
+
+| ID | Action | Target | What and why |
+|---|---|---|---|
+| V.1 | COMMITTED | `CLAUDE.md`, `RUNBOOK.md`, `log.md` | Three docs commits, one per file, plus one follow-up log commit. |
+| V.2 | MODIFIED | `LICENSE` | `LICENSE` had been deleted in the working tree. Restored it and added a second copyright line for Karthik Nimmala below the original. The original notice is kept because MIT requires it in copies of the work. |
+| V.3 | MODIFIED | `pyproject.toml` | Author set to Karthik Nimmala. Distribution name changed from `ageval` to `agent-eval`. The import package and the `ageval` CLI are unchanged. |
+| V.4 | MODIFIED | `RUNBOOK.md`, `log.md` | Committed the working-tree versions as they were, at the owner's request. |
+| V.5 | MODIFIED | `README.md` | Rewrote in new wording. Fixed the duplicate Architecture heading, the missing salary task, the conda-only setup and the reference to CI workflows that no longer exist. Removed the personal framing section. Scores and sample output re-checked against the Phase 2 naive report. |
+| V.6 | CONFIG | `.claude/settings.local.json` (git-ignored) | Empty commit and PR attribution, and `git push` asks for approval every time. |
+| V.7 | PENDING | push | The `origin` remote is the original author's repository and is read-only for this account. The push waits for a repository the owner controls. |
